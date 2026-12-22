@@ -1,20 +1,23 @@
 /* BitCops Studio - Thumbnail maker (1280x720, BitCops brand) */
 (function(){
-const W = 1280, H = 720, BG = '#0D1117';
+let W = 1280, H = 720; const BG = '#0D1117';
+const setSize = () => { if(cfg.format === 'short'){ W = 1080; H = 1920; } else { W = 1280; H = 720; } };
 const root = () => BC.$('#tab-thumbs');
 const imgs = {};
 const loadImg = src => imgs[src] || (imgs[src] = new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; }));
-const DEF = {line1:'ETHICAL HACKING', line2:'FOR BEGINNERS', chip:'FREE COURSE', tag:'URDU / HINDI', layout:'right', visual:'terminal', visText:'$ nmap -sV target\n[+] 22/tcp open ssh\n[+] 80/tcp open http', accent:'#00FF88', logo:'none', photo:true, videoId:''};
+const DEF = {line1:'ETHICAL HACKING', line2:'FOR BEGINNERS', chip:'FREE COURSE', tag:'URDU / HINDI', layout:'right', visual:'terminal', visText:'$ nmap -sV target\n[+] 22/tcp open ssh\n[+] 80/tcp open http', accent:'#00FF88', logo:'none', photo:true, videoId:'', format:'long'};
 let cfg = Object.assign({}, DEF, BC.store.get('thumbCfg', {}));
 let customImg = null;
+setSize();
 
 function shell(){
   const accents = [['#00FF88','Green'],['#FF4D6D','Red'],['#22D3EE','Cyan'],['#FFB020','Amber'],['#A78BFA','Purple']];
   root().innerHTML = `<div class="thumb-wrap">
-    <div><canvas id="thumbCanvas" width="${W}" height="${H}"></canvas>
+    <div><canvas id="thumbCanvas" class="${cfg.format==='short'?'short':''}" width="${W}" height="${H}"></canvas>
       <div class="row" style="margin-top:10px"><button class="btn" id="thDl">⬇ Download JPG</button><button class="btn btn-ghost" id="thSet">YouTube video par lagao</button><button class="btn btn-ghost" id="thReset">Reset</button></div>
       <p class="small muted">Tip: headline 2-4 words rakhein. Phone par chhoti nazar aati hai, is liye bada aur bold behtar hai.</p></div>
     <div class="card" style="margin:0">
+      <label>Format</label><select id="th_format"><option value="long">Long video (16:9 · 1280×720)</option><option value="short">Short (9:16 · 1080×1920)</option></select>
       <label>Video se auto-fill</label><select id="thVid"><option value="">— video chunein (optional) —</option></select>
       <label>Headline line 1 (white)</label><input type="text" id="th_line1">
       <label>Headline line 2 (color)</label><input type="text" id="th_line2">
@@ -33,13 +36,13 @@ function shell(){
       <label>Visual ka text (terminal/phone/roadmap: har line alag)</label><textarea id="th_visText" style="min-height:70px"></textarea>
       <label>Apni image (visual ke liye)</label><input type="file" id="thImg" accept="image/*">
     </div></div>`;
-  ['line1','line2','chip','tag','layout','visual','visText','accent','logo'].forEach(k => {
-    const el = BC.$('#th_'+k); el.value = cfg[k]; el.oninput = el.onchange = () => { cfg[k] = el.value; save(); draw(); };
+  ['line1','line2','chip','tag','layout','visual','visText','accent','logo','format'].forEach(k => {
+    const el = BC.$('#th_'+k); el.value = cfg[k]; el.oninput = el.onchange = () => { cfg[k] = el.value; save(); if(k==='format'){ setSize(); shell(); } else draw(); };
   });
   BC.$('#thImg').onchange = e => { const f = e.target.files[0]; if(!f) return; const r = new FileReader(); r.onload = () => { loadImg(r.result).then(i => { customImg = i; cfg.visual = 'custom'; BC.$('#th_visual').value = 'custom'; draw(); }); }; r.readAsDataURL(f); };
-  BC.$('#thDl').onclick = async () => { const b = await exportBlob(); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'bitcops-thumbnail.jpg'; a.click(); };
+  BC.$('#thDl').onclick = async () => { const b = await exportBlob(); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = cfg.format==='short' ? 'bitcops-short-thumbnail.jpg' : 'bitcops-thumbnail.jpg'; a.click(); };
   BC.$('#thSet').onclick = setOnYoutube;
-  BC.$('#thReset').onclick = () => { cfg = Object.assign({}, DEF); customImg = null; save(); shell(); };
+  BC.$('#thReset').onclick = () => { const f = cfg.format; cfg = Object.assign({}, DEF, {format:f}); customImg = null; save(); shell(); };
   fillVideos();
   BC.$('#thVid').onchange = e => { const v = BC.state.videos.find(x=>x.id===e.target.value); if(v) applyVideo(v); };
   draw();
@@ -47,7 +50,7 @@ function shell(){
 function save(){ BC.store.set('thumbCfg', cfg); }
 function fillVideos(){
   const sel = BC.$('#thVid'); if(!sel) return;
-  const vids = (BC.state.videos.length ? BC.state.videos : (BC.store.get('videos',{}).list||[])).filter(v=>v.duration>180).sort((a,b)=>b.publishedAt.localeCompare(a.publishedAt));
+  const vids = (BC.state.videos.length ? BC.state.videos : (BC.store.get('videos',{}).list||[])).filter(v=> cfg.format==='short' ? v.duration<=180 : v.duration>180).sort((a,b)=>b.publishedAt.localeCompare(a.publishedAt));
   if(!BC.state.videos.length && vids.length) BC.state.videos = BC.store.get('videos',{}).list;
   sel.innerHTML = '<option value="">— video chunein (optional) —</option>' + vids.map(v => `<option value="${BC.esc(v.id)}">${BC.esc(v.title.slice(0,80))}</option>`).join('');
   if(cfg.videoId) sel.value = cfg.videoId;
@@ -86,6 +89,8 @@ function fitLines(c, text, maxW, maxSize, minSize, maxLines, font){
 async function draw(){
   const cv = BC.$('#thumbCanvas'); if(!cv) return;
   try{ await Promise.all([document.fonts.load('700 100px "Space Grotesk"'), document.fonts.load('700 30px "JetBrains Mono"'), document.fonts.load('600 20px Inter')]); }catch(e){}
+  if(cv.width !== W || cv.height !== H){ cv.width = W; cv.height = H; }
+  if(cfg.format === 'short') return drawShort(cv);
   const c = cv.getContext('2d'); const A = cfg.accent;
   c.clearRect(0,0,W,H); c.fillStyle = BG; c.fillRect(0,0,W,H);
   // grid + glow
@@ -144,6 +149,71 @@ async function draw(){
     try{ const lg = await loadImg('assets/'+cfg.logo+'.svg'); const big = cfg.logo==='metasploit' ? 1.45 : 1; const s = Math.round((none ? 150 : 130)*big); const lx = none ? 1280-s-40 : left ? 470 : 690, ly = none ? 40 : (big>1 ? 36 : 60);
       c.save(); c.shadowColor = 'rgba(0,0,0,.6)'; c.shadowBlur = 16; const r = lg.width/lg.height || 1; c.drawImage(lg, lx, ly, s*Math.min(1,r), s/Math.max(1,r)); c.restore(); }catch(e){}
   }
+}
+
+
+/* ---------- Shorts layout (1080x1920, 9:16) ----------
+   Safe zones: top 120px and bottom ~420px are covered by YouTube UI, right ~150px has buttons
+   in the lower half. Key text stays in the upper-middle, centred. */
+async function drawShort(cv){
+  const c = cv.getContext('2d'); const A = cfg.accent;
+  c.clearRect(0,0,W,H); c.fillStyle = BG; c.fillRect(0,0,W,H);
+  c.strokeStyle = hexA(A, .06); c.lineWidth = 1;
+  for(let x=0;x<W;x+=48){ c.beginPath(); c.moveTo(x+.5,0); c.lineTo(x+.5,H); c.stroke(); }
+  for(let y=0;y<H;y+=48){ c.beginPath(); c.moveTo(0,y+.5); c.lineTo(W,y+.5); c.stroke(); }
+  let g;
+  const withPhoto = cfg.layout !== 'none';
+  // hacker photo in the lower half (face on the right), faded into the background
+  if(withPhoto){
+    try{
+      const p = await loadImg('assets/hacker.jpg'); const ps = 1240, px = W - ps + 300, py = 880;
+      c.drawImage(p, px, py, ps, ps);
+      g = c.createLinearGradient(0, py, 0, py+460); g.addColorStop(0, BG); g.addColorStop(1, 'rgba(13,17,23,0)'); c.fillStyle = g; c.fillRect(0, py-2, W, 462);
+      g = c.createLinearGradient(px, 0, px+380, 0); g.addColorStop(0, BG); g.addColorStop(1, 'rgba(13,17,23,0)'); c.fillStyle = g; c.fillRect(px-2, py, 382, ps);
+      g = c.createLinearGradient(0, H-560, 0, H); g.addColorStop(0, 'rgba(13,17,23,0)'); g.addColorStop(1, BG); c.fillStyle = g; c.fillRect(0, H-560, W, 560);
+    }catch(e){}
+  }
+  g = c.createRadialGradient(W/2, 560, 20, W/2, 560, 640); g.addColorStop(0, hexA(A,.16)); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(0,0,W,H);
+  c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+  // brand
+  c.font = '700 46px "JetBrains Mono"'; const bw = c.measureText('$ BIT COPS').width; const bx = W/2 - bw/2;
+  c.textAlign = 'left'; c.fillStyle = A; c.fillText('$', bx, 200); c.fillStyle = '#F0F6FC'; c.fillText('BIT COPS', bx + c.measureText('$ ').width, 200); c.textAlign = 'center';
+  // chip
+  let y = 250;
+  if(cfg.chip.trim()){
+    c.font = '700 42px "JetBrains Mono"'; const ct = cfg.chip.toUpperCase(); const cw = c.measureText(ct).width + 56;
+    rr(c, W/2-cw/2, y, cw, 78, 18); c.fillStyle = hexA(A,.14); c.fill(); c.strokeStyle = A; c.lineWidth = 4; c.stroke();
+    c.fillStyle = A; c.fillText(ct, W/2, y+54); y += 110;
+  } else y += 30;
+  // headline (big, centred)
+  const tw = 940;
+  const h1 = fitLines(c, cfg.line1.toUpperCase(), tw, 168, 80, 2, '"Space Grotesk"');
+  c.font = `700 ${h1.size}px "Space Grotesk"`; c.fillStyle = '#F0F6FC'; c.shadowColor = 'rgba(0,0,0,.7)'; c.shadowBlur = 18;
+  h1.lines.forEach(l => { y += h1.size*.98; c.fillText(l, W/2, y); });
+  const h2 = fitLines(c, cfg.line2.toUpperCase(), tw, 168, 80, 2, '"Space Grotesk"');
+  c.font = `700 ${h2.size}px "Space Grotesk"`; c.fillStyle = A; c.shadowColor = hexA(A,.6); c.shadowBlur = 40;
+  h2.lines.forEach(l => { y += h2.size*1.02; c.fillText(l, W/2, y); });
+  c.shadowBlur = 0;
+  // logo (above the visual, centred)
+  let vy = Math.max(y + 60, 860);
+  if(cfg.logo !== 'none'){
+    try{ const lg = await loadImg('assets/'+cfg.logo+'.svg'); const s = cfg.logo==='metasploit' ? 230 : 190; const r = lg.width/lg.height || 1;
+      c.save(); c.shadowColor = 'rgba(0,0,0,.6)'; c.shadowBlur = 20; const lw = s*Math.min(1,r), lh = s/Math.max(1,r); c.drawImage(lg, W/2-lw/2, vy, lw, lh); c.restore(); vy += lh + 40; }catch(e){}
+  }
+  // visual on the left so the hacker's face (right) stays visible
+  const ph = cfg.visual === 'phone';
+  const box = withPhoto ? (ph ? {x: 40, y: Math.min(vy, 1500-640), w: 520, h: 640} : {x: 50, y: Math.min(vy, 1480-380), w: 600, h: 380})
+                        : (ph ? {x: 240, y: Math.min(vy, 1500-640), w: 600, h: 640} : {x: 110, y: Math.min(vy, 1480-440), w: 860, h: 440});
+  c.textAlign = 'left';
+  await drawVisual(c, cfg.visual, box, A);
+  // bottom tag (above the bottom UI), on its own pill so it reads over the photo
+  if(cfg.tag.trim()){
+    c.font = '700 44px "JetBrains Mono"'; const tt = cfg.tag.toUpperCase(); const ttw = c.measureText(tt).width;
+    const pw = ttw + 76, px0 = W/2 - pw/2, py0 = 1540;
+    rr(c, px0, py0, pw, 84, 20); c.fillStyle = 'rgba(13,17,23,.92)'; c.fill(); c.strokeStyle = hexA(A,.7); c.lineWidth = 3; c.stroke();
+    c.fillStyle = A; c.fillRect(px0+26, py0+20, 10, 44); c.textAlign = 'left'; c.fillStyle = '#F0F6FC'; c.fillText(tt, px0+50, py0+58);
+  }
+  c.textAlign = 'left'; c.textBaseline = 'alphabetic';
 }
 
 async function drawVisual(c, kind, b, A){
