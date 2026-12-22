@@ -43,7 +43,7 @@ async function render(force){
     const ch = BC.isSignedIn() ? await BC.loadChannel(force) : BC.store.get('channel');
     BC.state.channel = ch;
     const st = ch.statistics;
-    BC.$('#chCard').innerHTML = `<div class="row"><img src="${BC.esc(ch.snippet.thumbnails.default.url)}" style="width:52px;height:52px;border-radius:50%"><div class="grow"><h2 style="margin:0">${BC.esc(ch.snippet.title)}</h2><div class="small muted">${BC.esc(ch.snippet.customUrl||'')}</div></div><button class="btn btn-sm btn-ghost" id="dRefresh">↻ Refresh</button></div>
+    BC.$('#chCard').innerHTML = `<div class="row"><img src="${BC.esc(ch.snippet.thumbnails.default.url)}" style="width:52px;height:52px;border-radius:50%"><div class="grow"><h2 style="margin:0">${BC.esc(ch.snippet.title)}</h2><div class="small muted">${BC.esc(ch.snippet.customUrl||'')}</div></div><button class="btn btn-sm btn-ghost" id="dRefresh">↻ Refresh</button><button class="btn btn-sm btn-ghost" id="dSwitch">⇄ Channel badlein</button></div>
     <div class="grid g4" style="margin-top:12px">
       <div class="stat"><div class="l">Subscribers</div><div class="v">${st.hiddenSubscriberCount?'hidden':BC.fmtFull(st.subscriberCount)}</div></div>
       <div class="stat"><div class="l">Total views</div><div class="v">${BC.fmtFull(st.viewCount)}</div></div>
@@ -51,6 +51,7 @@ async function render(force){
       <div class="stat"><div class="l">API used today</div><div class="v">${BC.fmtFull(BC.quota().used)}</div></div>
     </div>`;
     BC.$('#dRefresh').onclick = () => render(true);
+    BC.$('#dSwitch').onclick = () => { BC.signOut(); BC.signIn().then(() => render(true)).catch(e => BC.toast(e.message,'err')); };
   }catch(e){ BC.$('#chCard').innerHTML = `<div class="red">${BC.esc(e.message)}</div>`; return; }
 
   renderLocal();

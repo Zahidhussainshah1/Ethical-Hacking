@@ -77,13 +77,14 @@ BC.signIn = (interactive=true) => {
         },
         error_callback: e => reject(new Error(e && e.type==='popup_closed' ? 'Sign-in window band ho gayi.' : 'Sign-in nahi hua ('+(e&&e.type||'popup blocked')+'). Popup allow karein.'))
       });
-      tc.requestAccessToken({prompt: BC.store.get('consented', false) ? '' : 'consent'});
-      BC.store.set('consented', true);
+      // always show Google's account + channel chooser so the right channel (e.g. a Brand Account) can be picked
+      tc.requestAccessToken({prompt: 'select_account consent'});
     });
   })().finally(()=>{ pendingSignIn = null; });
   return pendingSignIn;
 };
 BC.signOut = () => {
+  BC.state.channel = null; BC.state.videos = []; BC.store.del('channel'); BC.store.del('videos'); BC.store.del('snaps');
   if(BC.state.token && window.google && google.accounts && google.accounts.oauth2){ try{ google.accounts.oauth2.revoke(BC.state.token, ()=>{}); }catch(e){} }
   BC.state.token=null; BC.state.tokenExp=0; sessionStorage.removeItem('bc_tok'); BC.renderAuth(); BC.toast('Sign out ho gaya');
 };
