@@ -125,21 +125,71 @@ function competitors(){
     <p class="small muted">@handle, channel link ya UC… ID daalein. Har scan pichli 50 videos dekhta hai (2-3 units).</p>
     <div class="row"><input type="text" id="cpIn" class="grow" placeholder="@NetworkChuck ya https://youtube.com/@channel"><button class="btn" id="cpAdd">Add</button></div></div>
     <div class="card"><div class="row between"><h3 style="margin:0">${list.length} competitors</h3>${list.length?'<button class="btn btn-sm" id="cpScanAll">Sab scan karo</button>':''}</div>
-    <div class="tablewrap" style="margin-top:8px"><table><thead><tr><th>Channel</th><th>Subs</th><th>Videos</th><th>Median views</th><th>Last scan</th><th></th></tr></thead><tbody>
-    ${list.map(c => `<tr><td><a target="_blank" rel="noopener" href="https://youtube.com/channel/${BC.esc(c.id)}">${BC.esc(c.title)}</a></td><td>${BC.fmt(c.subs)}</td><td>${BC.fmt(c.videos)}</td><td>${c.median!=null?BC.fmt(c.median):'-'}</td><td class="small">${c.scanAt?BC.ago(new Date(c.scanAt).toISOString()):'-'}</td><td><button class="btn btn-sm btn-ghost" data-scan="${BC.esc(c.id)}">Scan</button> <button class="btn btn-sm btn-ghost" data-rm="${BC.esc(c.id)}">✕</button></td></tr>`).join('') || '<tr><td colspan="6" class="muted">Abhi koi competitor nahi</td></tr>'}
+    <div class="tablewrap" style="margin-top:8px"><table><thead><tr><th>Channel</th><th>Subs</th><th>Bana</th><th>Videos</th><th>Median views</th><th>Last scan</th><th></th></tr></thead><tbody>
+    ${list.map(c => `<tr><td><a target="_blank" rel="noopener" href="https://youtube.com/channel/${BC.esc(c.id)}">${BC.esc(c.title)}</a></td><td>${BC.fmt(c.subs)}</td><td class="small">${c.created?c.created.slice(0,7):'-'}</td><td>${BC.fmt(c.videos)}</td><td>${c.median!=null?BC.fmt(c.median):'-'}</td><td class="small">${c.scanAt?BC.ago(new Date(c.scanAt).toISOString()):'-'}</td><td><button class="btn btn-sm btn-ghost" data-scan="${BC.esc(c.id)}">Scan</button> <button class="btn btn-sm btn-ghost" data-rm="${BC.esc(c.id)}">✕</button></td></tr>`).join('') || '<tr><td colspan="7" class="muted">Abhi koi competitor nahi</td></tr>'}
     </tbody></table></div></div>`;
   BC.$('#cpAdd').onclick = async () => {
     const v = BC.$('#cpIn').value; if(!v.trim()) return;
     try{
       const c = await resolveChannel(v); const l = comps();
       if(l.find(x=>x.id===c.id)) return BC.toast('Ye pehle se list mein hai');
-      l.push({id:c.id, title:c.snippet.title, subs:+c.statistics.subscriberCount, videos:+c.statistics.videoCount, uploads:c.contentDetails.relatedPlaylists.uploads});
+      l.push({id:c.id, title:c.snippet.title, subs:+c.statistics.subscriberCount, videos:+c.statistics.videoCount, uploads:c.contentDetails.relatedPlaylists.uploads, created:c.snippet.publishedAt});
       BC.store.set('competitors', l); competitors(); BC.toast(c.snippet.title+' add ho gaya');
     }catch(e){ BC.toast(e.message,'err'); }
   };
+  BC.$('#nfGo').onclick = findNew; renderFound();
   BC.$$('[data-rm]').forEach(b => b.onclick = () => { BC.store.set('competitors', comps().filter(c=>c.id!==b.dataset.rm)); const sc = BC.store.get('scans',{}); delete sc[b.dataset.rm]; BC.store.set('scans', sc); competitors(); });
   BC.$$('[data-scan]').forEach(b => b.onclick = async () => { b.disabled = true; b.textContent='…'; try{ await scan(b.dataset.scan); competitors(); }catch(e){ BC.toast(e.message,'err'); b.disabled=false; b.textContent='Scan'; } });
   const all = BC.$('#cpScanAll'); if(all) all.onclick = async () => { all.disabled = true; for(const c of comps()){ all.textContent = 'Scanning '+c.title+'…'; try{ await scan(c.id); }catch(e){ BC.toast(c.title+': '+e.message,'err'); } } competitors(); BC.toast('Scan mukammal. Outliers tab dekhein.'); };
+}
+
+const NICHE = /hack|cyber|secur|bug ?bount|kali|linux|pentest|penetration|infosec|osint|termux|ctf|malware|exploit|red ?team|blue ?team|soc |phishing|network/i;
+async function findNew(){
+  const kws = BC.$('#nfKw').value.split(',').map(x=>x.trim()).filter(Boolean);
+  const after = BC.$('#nfAfter').value.trim(); const min = +BC.$('#nfMin').value || 0;
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(after)) return BC.toast('Date YYYY-MM-DD format mein likhein','err');
+  BC.store.set('nfKw', BC.$('#nfKw').value); BC.store.set('nfAfter', after); BC.store.set('nfMin', min);
+  const btn = BC.$('#nfGo'), st = BC.$('#nfStat'); btn.disabled = true;
+  const pa = after+'T00:00:00Z'; const ids = new Set();
+  try{
+    for(const [i,kw] of kws.entries()){
+      st.textContent = ` Searching ${i+1}/${kws.length}: ${kw}…`;
+      // channels created after date (publishedAfter = channel creation for type=channel)
+      const a = await BC.yt('search', {params:{part:'snippet', type:'channel', q:kw, publishedAfter:pa, maxResults:50, order:'viewCount'}, units:100, isSearch:true});
+      (a.items||[]).forEach(x=>ids.add(x.snippet.channelId||x.id.channelId));
+      // popular recent videos -> their channels
+      const b = await BC.yt('search', {params:{part:'snippet', type:'video', q:kw, publishedAfter:pa, maxResults:50, order:'viewCount'}, units:100, isSearch:true});
+      (b.items||[]).forEach(x=>ids.add(x.snippet.channelId));
+    }
+    st.textContent = ` ${ids.size} channels check ho rahe hain…`;
+    const all = [...ids]; const found = [];
+    for(let i=0;i<all.length;i+=50){
+      const j = await BC.yt('channels', {params:{part:'snippet,statistics,contentDetails', id:all.slice(i,i+50).join(','), maxResults:50}});
+      (j.items||[]).forEach(c => {
+        const subs = +(c.statistics.subscriberCount||0);
+        const text = c.snippet.title+' '+(c.snippet.description||'');
+        if(c.snippet.publishedAt >= pa && subs >= min && !c.statistics.hiddenSubscriberCount && NICHE.test(text))
+          found.push({id:c.id, title:c.snippet.title, subs, videos:+c.statistics.videoCount, views:+c.statistics.viewCount, uploads:c.contentDetails.relatedPlaylists.uploads, created:c.snippet.publishedAt, country:c.snippet.country||'', handle:c.snippet.customUrl||'', desc:(c.snippet.description||'').slice(0,120)});
+      });
+    }
+    found.sort((x,y)=>y.subs-x.subs);
+    BC.store.set('nfFound', found);
+    st.textContent = ` ${found.length} channels mile (${ids.size} mein se)`;
+    renderFound();
+  }catch(e){ BC.toast(e.message,'err'); st.textContent=''; }
+  btn.disabled = false;
+}
+function renderFound(){
+  const found = BC.store.get('nfFound', []); const have = new Set(comps().map(c=>c.id));
+  const out = BC.$('#nfOut'); if(!out) return;
+  if(!found.length){ out.innerHTML = ''; return; }
+  out.innerHTML = `<div class="row between" style="margin-top:10px"><span class="small muted">Naya channel = ${BC.esc(BC.store.get('nfAfter',''))} ke baad bana, ${BC.fmt(BC.store.get('nfMin',0))}+ subs</span><button class="btn btn-sm" id="nfAll">Sab competitors mein add karo</button></div>
+  <div class="tablewrap" style="margin-top:8px"><table><thead><tr><th>Channel</th><th>Subs</th><th>Bana</th><th>Videos</th><th>Total views</th><th></th></tr></thead><tbody>
+  ${found.map(c=>`<tr><td><a target="_blank" rel="noopener" href="https://youtube.com/channel/${BC.esc(c.id)}">${BC.esc(c.title)}</a> <span class="small muted">${BC.esc(c.handle)} ${BC.esc(c.country)}</span><div class="small muted">${BC.esc(c.desc)}</div></td><td>${BC.fmt(c.subs)}</td><td class="small">${c.created.slice(0,10)}</td><td>${BC.fmt(c.videos)}</td><td>${BC.fmt(c.views)}</td><td>${have.has(c.id)?'<span class="small muted">✔ added</span>':`<button class="btn btn-sm btn-ghost" data-nfadd="${BC.esc(c.id)}">+ Add</button>`}</td></tr>`).join('')}
+  </tbody></table></div>`;
+  const add = list => { const l = comps(); list.forEach(c=>{ if(!l.find(x=>x.id===c.id)) l.push({id:c.id, title:c.title, subs:c.subs, videos:c.videos, uploads:c.uploads, created:c.created}); }); BC.store.set('competitors', l); competitors(); };
+  BC.$$('[data-nfadd]').forEach(b => b.onclick = () => { add(found.filter(c=>c.id===b.dataset.nfadd)); BC.toast('Competitors mein add ho gaya'); });
+  BC.$('#nfAll').onclick = () => { add(found); BC.toast(found.length+' channels add ho gaye'); };
 }
 async function scan(id){
   const l = comps(); const c = l.find(x=>x.id===id); if(!c) return;
