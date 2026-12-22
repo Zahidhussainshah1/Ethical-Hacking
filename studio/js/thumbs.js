@@ -28,7 +28,7 @@ function shell(){
           <option value="terminal">Terminal</option><option value="phone">Phone + terminal</option><option value="shield">Shield</option><option value="lock">Lock</option>
           <option value="bug">Bug (bug bounty)</option><option value="globe">Globe / network</option><option value="code">&lt;/&gt; Code</option><option value="warning">Warning</option>
           <option value="roadmap">Roadmap steps</option><option value="custom">Meri image</option><option value="none">None</option></select></div>
-        <div><label>Logo</label><select id="th_logo"><option value="none">None</option><option value="tux">Linux (Tux)</option><option value="android">Android</option><option value="python">Python</option></select></div>
+        <div><label>Logo</label><select id="th_logo"><option value="none">None</option><option value="tux">Linux (Tux)</option><option value="android">Android</option><option value="python">Python</option><option value="metasploit">Metasploit</option></select></div>
       </div>
       <label>Visual ka text (terminal/phone/roadmap: har line alag)</label><textarea id="th_visText" style="min-height:70px"></textarea>
       <label>Apni image (visual ke liye)</label><input type="file" id="thImg" accept="image/*">
@@ -60,7 +60,7 @@ function applyVideo(v){
   cfg.line2 = w.slice(Math.ceil(w.length/2)).join(' ') || 'TUTORIAL';
   const t = v.title.toLowerCase();
   cfg.visual = /bug bounty/.test(t) ? 'bug' : /roadmap/.test(t) ? 'roadmap' : /mobile|android|termux|phone/.test(t) ? 'phone' : /osint|dork|google|recon|footprint/.test(t) ? 'globe' : /password|brute|hydra|crack/.test(t) ? 'lock' : /phish|scam|fake|attack/.test(t) ? 'warning' : /python|code|script|xss|sql/.test(t) ? 'code' : /secur|protect|privacy|vpn/.test(t) ? 'shield' : 'terminal';
-  cfg.logo = /linux|kali|ubuntu|bandit|termux/.test(t) ? 'tux' : /android|mobile|termux/.test(t) ? 'android' : /python/.test(t) ? 'python' : 'none';
+  cfg.logo = /metasploit|msf/.test(t) ? 'metasploit' : /linux|kali|ubuntu|bandit|termux/.test(t) ? 'tux' : /android|mobile|termux/.test(t) ? 'android' : /python/.test(t) ? 'python' : 'none';
   cfg.chip = /part\s*\d/i.test(v.title) ? (v.title.match(/part\s*\d+/i)[0].toUpperCase()) : /module\s*\d/i.test(v.title) ? v.title.match(/module\s*\d+/i)[0].toUpperCase() : /beginner/.test(t) ? 'FOR BEGINNERS' : 'PRACTICAL';
   ['line1','line2','chip','visual','logo'].forEach(k => { const el = BC.$('#th_'+k); if(el) el.value = cfg[k]; });
   const sel = BC.$('#thVid'); if(sel) sel.value = v.id;
