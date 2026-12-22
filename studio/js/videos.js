@@ -90,6 +90,25 @@ BC.openEditor = async id => {
         <textarea id="edJson" placeholder='{"title":"…","description":"…","tags":["…"]}' style="min-height:70px;margin-top:8px"></textarea>
         <button class="btn btn-sm btn-ghost" id="edApply" style="margin-top:6px">Apply JSON</button><div id="edKw" class="chips" style="margin-top:8px"></div></div>
     </div>
+    <details class="card" style="margin:12px 0 0" id="edChapBox"><summary><b>⏱️ Chapters</b> <span class="small muted">(transcript se, YouTube rules check ke saath)</span></summary>
+      <div class="row" style="margin-top:8px"><button class="btn btn-sm btn-ghost" id="edTr">Captions se transcript lao (250 units)</button><button class="btn btn-sm btn-ghost" id="edChPrompt">Claude prompt copy (chapters)</button></div>
+      <label>Transcript (yahan paste bhi kar sakte hain)</label><textarea id="edTrText" style="min-height:90px" placeholder="00:00 text…"></textarea>
+      <label>Chapters (har line: 00:00 Title)</label><textarea id="edChText" style="min-height:110px" placeholder="00:00 Intro&#10;01:20 Bug bounty kya hai&#10;05:10 Platforms"></textarea>
+      <ul class="checks" id="edChErr"></ul>
+      <button class="btn btn-sm" id="edChApply">Description mein lagao</button>
+    </details>
+    <details class="card" style="margin:12px 0 0" id="edAnaBox"><summary><b>📈 Analytics</b> <span class="small muted">(retention, search terms, traffic)</span></summary>
+      <div id="edAna" class="small" style="margin-top:8px">Kholne par load hoga…</div>
+    </details>
+    <details class="card" style="margin:12px 0 0"><summary><b>🗓️ Publish & Playlist</b></summary>
+      <div class="grid g2" style="margin-top:8px">
+        <div><label>Visibility</label><select id="edPriv"><option value="public">Public</option><option value="unlisted">Unlisted</option><option value="private">Private</option></select>
+          <label>Schedule (sirf private video ke liye, optional)</label><input type="text" id="edSched" placeholder="2026-12-30 18:00" class="mono">
+          <button class="btn btn-sm btn-ghost" id="edPrivSave" style="margin-top:8px">Visibility save (50 units)</button></div>
+        <div><label>Playlist mein add karo</label><select id="edPl"><option value="">— playlist chunein —</option></select>
+          <button class="btn btn-sm btn-ghost" id="edPlAdd" style="margin-top:8px">Add (50 units)</button></div>
+      </div>
+    </details>
     <div class="row" style="justify-content:flex-end;margin-top:14px"><span class="small muted grow">Save = 50 units. Purana version khud backup ho jata hai.</span><button class="btn btn-ghost" id="edCancel">Close</button><button class="btn" id="edSave">Save to YouTube</button></div>`);
   const T = b.querySelector('#edTitle'), D = b.querySelector('#edDesc'), G = b.querySelector('#edTags');
   T.value = v.title; D.value = v.description; G.value = (v.tags||[]).join(', ');
@@ -101,7 +120,9 @@ BC.openEditor = async id => {
     const r = BC.seoCheck(Object.assign({}, v, {title:T.value, description:D.value, tags:tags()}));
     const sc = b.querySelector('#edScore'); sc.textContent = r.score; sc.className = 'score '+BC.scoreClass(r.score);
     b.querySelector('#edChecks').innerHTML = r.checks.map(c => `<li class="${c.s}">${BC.esc(c.t)}</li>`).join('');
+    if(BC.kwDemand(r.keyword) === undefined){ clearTimeout(demandTimer); demandTimer = setTimeout(() => BC.checkDemand(r.keyword).then(x => { if(x !== undefined && b.isConnected) refresh(); }), 700); }
   };
+  let demandTimer = null;
   [T,D,G].forEach(x => x.oninput = refresh); refresh();
   b.querySelector('#edCancel').onclick = BC.closeModal;
   b.querySelector('#edFooter').onclick = () => { if(!/bitcops\.net/i.test(D.value)) D.value = D.value.trimEnd() + '\n\n' + BC.store.get('footer', BC.DEFAULT_FOOTER); refresh(); };
@@ -134,6 +155,48 @@ BC.openEditor = async id => {
     try{ await BC.setThumbnail(v.id, f); BC.toast('Thumbnail lag gaya ✔'); const img = b.querySelector('#edThumbImg'); if(img) img.src = URL.createObjectURL(f); }catch(err){ BC.toast(err.message,'err'); }
     e.target.value = '';
   };
+  /* chapters */
+  const TR = b.querySelector('#edTrText'), CH = b.querySelector('#edChText');
+  const existing = (v.description.match(/(?:^|\n)((?:(?:\d{1,2}:)?\d{1,2}:\d{2}[^\n]*\n?){3,})/) || [])[1];
+  if(existing) CH.value = existing.trim();
+  const chCheck = () => { const r = BC.parseChapters(CH.value, v.duration); b.querySelector('#edChErr').innerHTML = CH.value.trim() ? (r.errs.length ? r.errs.map(e=>`<li class="bad">${BC.esc(e)}</li>`).join('') : `<li class="ok">${r.rows.length} chapters, YouTube rules theek</li>`) : ''; return r; };
+  CH.oninput = chCheck; chCheck();
+  b.querySelector('#edTr').onclick = async e => { const btn = e.target; btn.disabled = true; btn.textContent = 'Load ho raha hai…';
+    try{ const t = await BC.getTranscript(v.id); TR.value = t.text; BC.toast(`Transcript mil gaya (${t.lang}${t.kind==='asr'?', auto':''})`); if(t.kind==='asr') BC.toast('Auto-captions hain: Urdu video mein ghalat ho sakti hain. Check kar lein.'); }
+    catch(err){ BC.toast(err.message,'err'); } btn.disabled = false; btn.textContent = 'Captions se transcript lao (250 units)'; };
+  b.querySelector('#edChPrompt').onclick = () => { if(!TR.value.trim()) return BC.toast('Pehle transcript lao ya paste karo','err'); BC.copy(BC.aiPrompt('chapters', {title:T.value, duration:v.duration, transcript:TR.value})); };
+  b.querySelector('#edChApply').onclick = () => { const r = chCheck(); if(r.errs.length) return BC.toast('Pehle chapters ki ghaltiyan theek karein','err'); D.value = BC.applyChapters(D.value, r.rows); refresh(); BC.toast('Chapters description mein lag gaye. Ab Save karein.'); };
+  /* analytics (free) */
+  b.querySelector('#edAnaBox').addEventListener('toggle', async e => {
+    if(!e.target.open || e.target.dataset.loaded) return; e.target.dataset.loaded = 1;
+    const box = b.querySelector('#edAna');
+    const base = {startDate: v.publishedAt.slice(0,10), endDate: BC.isoDate(new Date(Date.now()-864e5)), filters:'video=='+v.id};
+    let html = '';
+    try{
+      const ret = await BC.ytAnalytics(Object.assign({}, base, {metrics:'audienceWatchRatio', dimensions:'elapsedVideoTimeRatio'}));
+      const rows = ret.rows||[];
+      html += `<h3>Audience retention</h3>${rows.length ? '<canvas class="chart" id="edRet"></canvas><div class="muted">Kahan log video chhod rahe hain: jahan line tezi se girti hai, wahan intro/editing behtar karein.</div>' : '<div class="muted">Retention data nahi (video bohat nayi ya kam views).</div>'}`;
+      const st = await BC.ytAnalytics(Object.assign({}, base, {metrics:'views', dimensions:'insightTrafficSourceDetail', filters:'video=='+v.id+';insightTrafficSourceType==YT_SEARCH', sort:'-views', maxResults:25})).catch(()=>({rows:[]}));
+      html += `<h3 style="margin-top:10px">YouTube search terms jinse log aaye</h3>${(st.rows||[]).length ? '<div class="chips">'+st.rows.map(r=>`<span class="chip" data-term="${BC.esc(r[0])}">${BC.esc(r[0])}<b>${r[1]}</b></span>`).join('')+'</div><div class="muted">Chip par tap = tags mein add.</div>' : '<div class="muted">Abhi search se views nahi.</div>'}`;
+      const ts = await BC.ytAnalytics(Object.assign({}, base, {metrics:'views', dimensions:'insightTrafficSourceType', sort:'-views'})).catch(()=>({rows:[]}));
+      const tot = (ts.rows||[]).reduce((a,r)=>a+r[1],0)||1;
+      html += `<h3 style="margin-top:10px">Traffic sources</h3>${(ts.rows||[]).map(r=>`<div class="bar"><span style="width:45%">${BC.esc(BC.trafficName(r[0]))}</span><div class="b" style="width:${Math.max(2,r[1]/tot*50)}%"></div><span>${Math.round(r[1]/tot*100)}%</span></div>`).join('') || '<div class="muted">Data nahi</div>'}`;
+      box.innerHTML = html;
+      if(rows.length) BC.lineChart(box.querySelector('#edRet'), rows.map(r=>String(Math.round(r[0]*100))+'%'), [{data:rows.map(r=>r[1]*100), color:'#00FF88', fill:'rgba(0,255,136,.08)'}]);
+      box.querySelectorAll('[data-term]').forEach(c => c.onclick = () => { const k = c.dataset.term; if(!tags().map(x=>x.toLowerCase()).includes(k.toLowerCase())){ G.value = (G.value.trim() ? G.value.trim().replace(/,\s*$/,'')+', ' : '') + k; refresh(); c.classList.add('green'); } });
+    }catch(err){ box.innerHTML = `<span class="red">${BC.esc(err.message)}</span>`; }
+  });
+  /* publish + playlist */
+  b.querySelector('#edPriv').value = v.privacy || 'public';
+  b.querySelector('#edPrivSave').onclick = async () => {
+    const p = b.querySelector('#edPriv').value, s = b.querySelector('#edSched').value.trim();
+    let when = null; if(s){ when = new Date(s.replace(' ','T')); if(isNaN(when) || when < Date.now()+60e3) return BC.toast('Schedule ka waqt future mein hona chahiye (YYYY-MM-DD HH:MM)','err'); }
+    if(!window.confirm(when ? `Video private ho kar ${when.toLocaleString()} par publish hogi. Theek?` : `Visibility "${p}" kar dein?`)) return;
+    try{ await BC.saveStatus(v.id, p, when); BC.toast('Save ho gaya ✔'); }catch(err){ BC.toast(err.message,'err'); }
+  };
+  BC.myPlaylists().then(pl => { const sel = b.querySelector('#edPl'); if(sel) sel.innerHTML = '<option value="">— playlist chunein —</option>' + pl.map(p=>`<option value="${BC.esc(p.id)}">${BC.esc(p.title)} (${p.count})</option>`).join(''); }).catch(()=>{});
+  b.querySelector('#edPlAdd').onclick = async () => { const id = b.querySelector('#edPl').value; if(!id) return BC.toast('Playlist chunein','err'); try{ await BC.addToPlaylist(id, v.id); BC.toast('Playlist mein add ho gayi ✔'); BC.state.playlists = null; }catch(err){ BC.toast(err.message,'err'); } };
+
   b.querySelector('#edSave').onclick = async () => {
     const btn = b.querySelector('#edSave'); btn.disabled = true; btn.textContent = 'Saving…';
     try{ await BC.saveMetadata(v.id, {title:T.value.trim(), description:D.value, tags:tags()}); BC.toast('YouTube par update ho gaya ✔'); BC.closeModal(); if(root().querySelector('#vList')) draw(); }

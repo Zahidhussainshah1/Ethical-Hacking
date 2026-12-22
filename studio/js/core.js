@@ -126,6 +126,74 @@ BC.setThumbnail = (videoId, blob) => {
   return call(url, {method:'POST', body:blob, headers:{'Content-Type': blob.type || 'image/jpeg'}}, 50);
 };
 
+/* raw text (caption download) */
+BC.ytText = async (path, params={}, units=1) => {
+  if(!BC.isSignedIn()) await BC.signIn();
+  const url = new URL('https://www.googleapis.com/youtube/v3/'+path);
+  Object.entries(params).forEach(([k,v]) => { if(v!=null) url.searchParams.set(k, v); });
+  const r = await fetch(url, {headers:{Authorization:'Bearer '+BC.state.token}});
+  BC.addQuota(units);
+  if(!r.ok){ let m = 'HTTP '+r.status; try{ const j = await r.json(); m = (j.error&&j.error.message)||m; }catch(e){} throw new Error(m); }
+  return r.text();
+};
+/* captions: list (50 units) + download (200 units) as plain timed lines */
+BC.getTranscript = async videoId => {
+  const l = await BC.yt('captions', {params:{part:'snippet', videoId}, units:50});
+  const items = (l.items||[]);
+  if(!items.length) throw new Error('Is video par koi caption track nahi mila.');
+  const pick = items.find(c => c.snippet.trackKind !== 'asr' && /^(ur|hi)/.test(c.snippet.language)) || items.find(c => c.snippet.trackKind !== 'asr') || items[0];
+  const srt = await BC.ytText('captions/'+pick.id, {tfmt:'srt'}, 200);
+  const lines = [];
+  srt.split(/\r?\n\r?\n/).forEach(b => {
+    const m = b.match(/(\d\d):(\d\d):(\d\d)[,.]\d+\s*-->/); if(!m) return;
+    const t = (+m[1])*3600 + (+m[2])*60 + (+m[3]);
+    const txt = b.split(/\r?\n/).slice(2).join(' ').replace(/<[^>]+>/g,'').trim();
+    if(txt) lines.push({t, txt});
+  });
+  // merge into ~30 second blocks
+  const out = []; let cur = null;
+  lines.forEach(x => { if(!cur || x.t - cur.t >= 30){ cur = {t:x.t, txt:x.txt}; out.push(cur); } else cur.txt += ' ' + x.txt; });
+  return {lang: pick.snippet.language, kind: pick.snippet.trackKind, text: out.map(x => BC.fmtTime(x.t)+' '+x.txt).join('\n')};
+};
+BC.fmtTime = s => { s = Math.max(0, Math.round(s)); const h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = s%60; return (h ? h+':'+String(m).padStart(2,'0') : String(m).padStart(2,'0'))+':'+String(x).padStart(2,'0'); };
+BC.parseTime = str => { const p = str.split(':').map(Number); if(p.some(isNaN)) return NaN; return p.reduce((a,b)=>a*60+b, 0); };
+/* chapters: validate YouTube rules */
+BC.parseChapters = (text, duration) => {
+  const rows = []; const errs = [];
+  (text||'').split(/\r?\n/).forEach(l => { const m = l.trim().match(/^((?:\d{1,2}:)?\d{1,2}:\d{2})\s*[-–—|:]?\s*(.+)$/); if(m) rows.push({t:BC.parseTime(m[1]), title:m[2].trim()}); });
+  if(rows.length < 3) errs.push('Kam az kam 3 chapters chahiye');
+  if(rows.length && rows[0].t !== 0) errs.push('Pehla chapter 00:00 se shuru hona chahiye');
+  for(let i=1;i<rows.length;i++){ if(rows[i].t <= rows[i-1].t) errs.push(`Line ${i+1}: waqt pichle se zyada hona chahiye`); else if(rows[i].t - rows[i-1].t < 10) errs.push(`Line ${i}: chapter 10 second se lamba hona chahiye`); }
+  if(duration && rows.length && duration - rows[rows.length-1].t < 10) errs.push('Aakhri chapter video khatam hone se 10s pehle shuru ho');
+  return {rows, errs};
+};
+BC.applyChapters = (desc, rows) => {
+  const block = '⏱️ Chapters:\n' + rows.map(r => BC.fmtTime(r.t)+' '+r.title).join('\n');
+  const re = /⏱️ Chapters:\n(?:(?:\d{1,2}:)?\d{1,2}:\d{2}[^\n]*\n?)+/;
+  if(re.test(desc)) return desc.replace(re, block + '\n');
+  // put after the "Is video mein" bullets if present, else after first paragraph
+  const i = desc.indexOf('\n\n', Math.max(0, desc.indexOf('✅')));
+  if(desc.includes('✅') && i > 0) return desc.slice(0, i) + '\n\n' + block + desc.slice(i);
+  const j = desc.indexOf('\n\n'); return j > 0 ? desc.slice(0, j) + '\n\n' + block + desc.slice(j) : desc + '\n\n' + block;
+};
+/* status / schedule (50 units) */
+BC.saveStatus = async (id, privacyStatus, publishAt) => {
+  const status = {privacyStatus};
+  if(publishAt){ status.privacyStatus = 'private'; status.publishAt = new Date(publishAt).toISOString(); }
+  const j = await BC.yt('videos', {method:'PUT', params:{part:'status'}, body:{id, status}, units:50});
+  BC.updateCachedVideo({id, privacy:j.status.privacyStatus});
+  return j;
+};
+/* playlists */
+BC.myPlaylists = async () => {
+  if(BC.state.playlists) return BC.state.playlists;
+  let out = [], token = '';
+  do{ const j = await BC.yt('playlists', {params:{part:'snippet,contentDetails', mine:'true', maxResults:50, pageToken:token}}); out.push(...(j.items||[])); token = j.nextPageToken||''; } while(token);
+  BC.state.playlists = out.map(p => ({id:p.id, title:p.snippet.title, count:p.contentDetails.itemCount}));
+  return BC.state.playlists;
+};
+BC.addToPlaylist = (playlistId, videoId) => BC.yt('playlistItems', {method:'POST', params:{part:'snippet'}, body:{snippet:{playlistId, resourceId:{kind:'youtube#video', videoId}}}, units:50});
+
 /* ---------- channel + video cache ---------- */
 BC.loadChannel = async (force) => {
   if(BC.state.channel && !force) return BC.state.channel;
@@ -251,6 +319,9 @@ BC.aiPrompt = (kind, data) => {
   if(kind === 'seo') return `${brand}\nTask: Is YouTube video ka SEO improve karo. Search intent aur YouTube search suggestions dekh kar:\n- 1 best title (max 100 chars, main keyword shuru mein)\n- Description (pehli 2 lines mein keyword, "Is video mein aap seekhenge" bullets, BitCops footer)\n- 10-15 tags (total < 500 chars)\n- 3 hashtags\nJawab SIRF is JSON format mein do: {"title":"...","description":"...","tags":["..."]}\n\nCurrent title: ${data.title}\nCurrent tags: ${(data.tags||[]).join(', ')}\nViews: ${data.views}\nCurrent description:\n${(data.description||'').slice(0,3000)}\n${data.keywords ? '\nKeyword ideas (YouTube suggestions): '+data.keywords.join(', ') : ''}`;
   if(kind === 'ideas') return `${brand}\nTask: Mere niche ke liye 10 next video ideas do (title + hook + kyun chalegi).\nCompetitor outlier videos (jo normal se zyada chali):\n${data.map(o=>`- "${o.title}" (${BC.fmt(o.views)} views, ${o.score.toFixed(1)}x channel median, ${o.channel})`).join('\n')}`;
   if(kind === 'keyword') return `${brand}\nTask: Keyword "${data.q}" ke liye video plan karo: 5 titles, thumbnail text idea, aur 15 tags.\nYouTube suggestions: ${data.suggestions.slice(0,40).join(', ')}\nTop ranking videos:\n${(data.top||[]).map(v=>`- "${v.title}" (${BC.fmt(v.views)} views, ${v.channel})`).join('\n')}`;
+  if(kind === 'chapters') return `${brand}\nTask: Is video ke transcript se YouTube chapters banao.\nRules: pehla chapter 00:00, kam az kam 3 aur zyada se zyada 12 chapters, har chapter 10 second se lamba, waqt transcript ke asal waqt se lo (andaza na lagao), title chhote (2-6 words) aur search-friendly.\nJawab SIRF lines mein do, har line: MM:SS Title\n\nVideo: ${data.title}\nLength: ${BC.fmtTime(data.duration)}\nTranscript:\n${(data.transcript||'').slice(0,12000)}`;
+  if(kind === 'reply') return `${brand}\nTask: Is YouTube comment ka chhota, dostana jawab likho, Roman Urdu mein (commenter English mein likhe to English). Sawal ho to seedha jawab do; agar video ya course se mutalliq ho to BitCops course/WhatsApp ka zikr sirf zaroorat ho to. 1-3 lines. Sirf jawab likho.\n\nVideo: ${data.video}\nComment (${data.author}): ${data.text}`;
   return '';
 };
+BC.trafficName = k => ({YT_SEARCH:'YouTube search', SUBSCRIBER:'Browse / Home', RELATED_VIDEO:'Suggested videos', EXT_URL:'External websites', NO_LINK_OTHER:'Direct / unknown', PLAYLIST:'Playlists', YT_CHANNEL:'Channel page', YT_OTHER_PAGE:'Other YouTube pages', NOTIFICATION:'Notifications', SHORTS:'Shorts feed', END_SCREEN:'End screens', ANNOTATION:'Cards', HASHTAGS:'Hashtags', SOUND_PAGE:'Sound page', LIVE_REDIRECT:'Live redirect', CAMPAIGN_CARD:'Campaign card', VIDEO_REMIXES:'Remixes', YT_PLAYLIST_PAGE:'Playlist page', ADVERTISING:'Ads'}[k] || k);
 })();

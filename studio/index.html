@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/app.css?v=4">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230D1117'/%3E%3Ctext x='32' y='44' font-family='monospace' font-size='34' font-weight='700' fill='%2300FF88' text-anchor='middle'%3E$%3C/text%3E%3C/svg%3E">
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
@@ -24,6 +24,7 @@
 <nav class="tabs" id="tabs">
   <button data-tab="dashboard" class="active"><span class="ic">▦</span><span>Dashboard</span></button>
   <button data-tab="videos"><span class="ic">▶</span><span>Videos</span></button>
+  <button data-tab="comments"><span class="ic">✉</span><span>Comments</span></button>
   <button data-tab="research"><span class="ic">⌕</span><span>Research</span></button>
   <button data-tab="thumbs"><span class="ic">▣</span><span>Thumbnails</span></button>
   <button data-tab="setup"><span class="ic">⚙</span><span>Setup</span></button>
@@ -32,6 +33,7 @@
 <main>
   <section id="tab-dashboard" class="tab active"></section>
   <section id="tab-videos" class="tab"></section>
+  <section id="tab-comments" class="tab"></section>
   <section id="tab-research" class="tab"></section>
   <section id="tab-thumbs" class="tab"></section>
   <section id="tab-setup" class="tab"></section>
@@ -40,13 +42,14 @@
 <div id="modal" class="modal hidden"><div class="modal-card"><button class="modal-x" id="modalX">✕</button><div id="modalBody"></div></div></div>
 <div id="toasts"></div>
 
-<script src="js/core.js"></script>
-<script src="js/seo.js"></script>
-<script src="js/dashboard.js"></script>
-<script src="js/videos.js"></script>
-<script src="js/research.js"></script>
-<script src="js/thumbs.js"></script>
-<script src="js/setup.js"></script>
-<script src="js/main.js"></script>
+<script src="js/core.js?v=4"></script>
+<script src="js/seo.js?v=4"></script>
+<script src="js/dashboard.js?v=4"></script>
+<script src="js/videos.js?v=4"></script>
+<script src="js/research.js?v=4"></script>
+<script src="js/comments.js?v=4"></script>
+<script src="js/thumbs.js?v=4"></script>
+<script src="js/setup.js?v=4"></script>
+<script src="js/main.js?v=4"></script>
 </body>
 </html>

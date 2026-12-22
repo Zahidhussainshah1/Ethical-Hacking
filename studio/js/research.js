@@ -5,13 +5,13 @@ let sub = 'keywords';
 let lastKw = null;
 
 function shell(){
-  root().innerHTML = `<div class="subtabs"><button data-sub="keywords">🔑 Keywords</button><button data-sub="competitors">👥 Competitors</button><button data-sub="outliers">🚀 Outliers</button></div><div id="rsBody"></div>`;
+  root().innerHTML = `<div class="subtabs"><button data-sub="keywords">🔑 Keywords</button><button data-sub="competitors">👥 Competitors</button><button data-sub="outliers">🚀 Outliers</button><button data-sub="audit">🩺 Channel Audit</button></div><div id="rsBody"></div>`;
   BC.$$('#tab-research .subtabs button').forEach(b => b.onclick = () => { sub = b.dataset.sub; draw(); });
   draw();
 }
 function draw(){
   BC.$$('#tab-research .subtabs button').forEach(b => b.classList.toggle('active', b.dataset.sub===sub));
-  ({keywords, competitors, outliers})[sub]();
+  ({keywords, competitors, outliers, audit})[sub]();
 }
 
 /* ---------- Keywords ---------- */
@@ -24,6 +24,7 @@ function keywords(){
   <div id="kwOut"></div>`;
   const go = () => runKeywords(BC.$('#kwQ').value.trim());
   BC.$('#kwGo').onclick = go; BC.$('#kwQ').onkeydown = e => { if(e.key==='Enter') go(); };
+  const pre = BC.store.get('kwPrefill', ''); if(pre){ BC.store.del('kwPrefill'); BC.$('#kwQ').value = pre; runKeywords(pre); return; }
   if(lastKw){ BC.$('#kwQ').value = lastKw.q; renderKw(); }
 }
 async function runKeywords(q){
@@ -175,5 +176,38 @@ function outliers(){
   BC.$('#ouAi').onclick = () => BC.copy(BC.aiPrompt('ideas', all.filter(v=>!v.channel.startsWith('⭐')).slice(0,25)));
 }
 
-BC.on('tab', t => { if(t==='research'){ if(!BC.$('#rsBody')) shell(); else draw(); } });
+
+/* ---------- Channel audit (free, uses cached video list) ---------- */
+function audit(){
+  const vids = (BC.state.videos.length ? BC.state.videos : (BC.store.get('videos',{}).list||[])).filter(v => v.privacy === 'public' && !v.live);
+  if(!vids.length){ BC.$('#rsBody').innerHTML = '<div class="card empty">Pehle Videos tab mein videos load karein.</div>'; return; }
+  const longs = vids.filter(v => v.duration > 180);
+  const titleCount = {}; vids.forEach(v => { const k = v.title.toLowerCase().trim(); titleCount[k] = (titleCount[k]||0)+1; });
+  const rules = [
+    ['SEO score 80 se kam', v => v.duration > 180 && BC.seoCheck(v).score < 80],
+    ['Koi tag nahi', v => !v.tags.length],
+    ['Description 250 characters se chhoti', v => v.description.length < 250],
+    ['Hashtags nahi', v => !/#\w+/.test(v.description)],
+    ['Doosri videos ka link nahi', v => !/youtu\.?be|youtube\.com\/(watch|playlist)/.test(v.description)],
+    ['BitCops contact / CTA nahi', v => !/whatsapp|bitcops\.net|subscribe/i.test(v.description)],
+    ['Chapters nahi (8+ min video)', v => v.duration >= 480 && !/(?:^|\n)0?0:00\s/.test(v.description)],
+    ['Title bohat lamba (75+)', v => v.title.length > 75],
+    ['Title bohat chhota (30 se kam)', v => v.title.length < 30],
+    ['Same title doosri video ka bhi', v => titleCount[v.title.toLowerCase().trim()] > 1],
+    ['HD thumbnail nahi', v => v.hasMaxres === false]
+  ];
+  const res = rules.map(([name, fn]) => ({name, list: vids.filter(fn)}));
+  const avg = Math.round(longs.reduce((a,v) => a + BC.seoCheck(v).score, 0) / Math.max(1, longs.length));
+  BC.$('#rsBody').innerHTML = `<div class="card"><h3>Channel audit</h3>
+    <div class="grid g4"><div class="stat"><div class="l">Public videos</div><div class="v">${vids.length}</div></div>
+    <div class="stat"><div class="l">Avg SEO (long)</div><div class="v"><span class="score ${BC.scoreClass(avg)}">${avg}</span></div></div>
+    <div class="stat"><div class="l">80+ wali (long)</div><div class="v">${longs.filter(v => BC.seoCheck(v).score >= 80).length}/${longs.length}</div></div>
+    <div class="stat"><div class="l">Masail</div><div class="v">${res.reduce((a,r)=>a+r.list.length,0)}</div></div></div>
+    <p class="small muted">Har masle par tap karein: videos ki list khulegi, video par tap = editor.</p></div>
+    ${res.map((r,i) => `<details class="card"><summary><b>${r.list.length ? '⚠️' : '✅'} ${BC.esc(r.name)}</b> <span class="score ${r.list.length?'lo':'hi'}">${r.list.length}</span></summary>
+      <div class="vlist" style="margin-top:8px">${r.list.slice(0,60).map(v => `<div class="vrow" data-id="${BC.esc(v.id)}"><img loading="lazy" src="${BC.esc(v.thumb)}" alt=""><div class="meta"><div class="t">${BC.esc(v.title)}</div><div class="s">${BC.fmt(v.views)} views · ${BC.durTxt(v.duration)}</div></div></div>`).join('')}</div></details>`).join('')}`;
+  BC.$$('#rsBody .vrow').forEach(r => r.onclick = () => BC.openEditor(r.dataset.id));
+}
+
+BC.on('tab', t => { if(t==='research'){ if(BC.store.get('kwPrefill','')) sub = 'keywords'; if(!BC.$('#rsBody')) shell(); else draw(); } });
 })();

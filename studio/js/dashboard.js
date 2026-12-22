@@ -38,7 +38,12 @@ async function render(force){
     <div class="card"><h3>🔥 Views mil rahe hain (last check se)</h3><div id="gainers" class="vlist"><div class="empty small">Videos tab ek dafa load karein; agli dafa yahan dikhega kaunsi video views le rahi hai.</div></div></div>
     <div class="card"><h3>🛠 SEO kaam chahiye</h3><div id="needs" class="vlist"></div></div>
   </div>
-  <div class="card"><h3>🏆 Top videos (28 days)</h3><div id="topVids"></div></div>`;
+  <div class="card"><h3>🏆 Top videos (28 days)</h3><div id="topVids"></div></div>
+  <div class="grid g2">
+    <div class="card"><h3>🔎 Log kya search karke aaye (28 days)</h3><div id="searchTerms" class="small muted">Load ho raha hai…</div></div>
+    <div class="card"><h3>🚦 Traffic sources (28 days)</h3><div id="trafficSrc" class="small muted">Load ho raha hai…</div></div>
+  </div>
+  <div class="card"><h3>📅 Kis din zyada views aate hain (last 90 days)</h3><div id="bestDays" class="small muted">Load ho raha hai…</div></div>`;
   try{
     const ch = BC.isSignedIn() ? await BC.loadChannel(force) : BC.store.get('channel');
     BC.state.channel = ch;
@@ -94,6 +99,7 @@ async function loadAnalytics(){
     <div class="stat"><div class="l">Subs gained</div><div class="v">+${BC.fmtFull(sum(4)-sum(5))}</div></div>`;
   BC.$('#anaNote').textContent = 'YouTube data ~2 din peeche hota hai';
   BC.lineChart(BC.$('#anaChart'), rows.map(r=>r[0]), [{data: rows.map(r=>+r[1]), color:'#00FF88', fill:'rgba(0,255,136,.08)'}]);
+  loadExtra(base).catch(e => { const el = BC.$('#searchTerms'); if(el) el.textContent = e.message; });
   // top videos
   const top = await BC.ytAnalytics(Object.assign({}, base, {metrics:'views,estimatedMinutesWatched,averageViewPercentage,subscribersGained', dimensions:'video', sort:'-views', maxResults:10}));
   const trows = top.rows || [];
@@ -112,6 +118,20 @@ async function loadAnalytics(){
     return `<tr data-id="${BC.esc(r[0])}" style="cursor:pointer"><td>${BC.esc(v.title)}</td><td>${BC.fmtFull(r[1])}</td><td>${(r[2]/60).toFixed(1)}</td><td>${(+r[3]).toFixed(0)}%</td><td>+${r[4]}</td>${hasCtr?`<td>${c?BC.fmt(c.imp):'-'}</td><td>${c?(c.rate*(c.rate<1?100:1)).toFixed(1)+'%':'-'}</td>`:''}</tr>`;
   }).join('')}</tbody></table></div>`;
   BC.$$('#topVids tr[data-id]').forEach(tr => tr.onclick = () => BC.openEditor(tr.dataset.id));
+}
+
+async function loadExtra(base){
+  const st = await BC.ytAnalytics(Object.assign({}, base, {metrics:'views', dimensions:'insightTrafficSourceDetail', filters:'insightTrafficSourceType==YT_SEARCH', sort:'-views', maxResults:25})).catch(() => ({rows:[]}));
+  const el = BC.$('#searchTerms'); if(el) el.innerHTML = (st.rows||[]).length ? '<div class="chips">'+st.rows.map(r=>`<span class="chip" data-q="${BC.esc(r[0])}">${BC.esc(r[0])}<b>${r[1]}</b></span>`).join('')+'</div><p class="muted" style="margin-top:6px">Ye asal search terms hain jin se aapki videos mili. Chip par tap = Research mein khulega. Inhi par nayi videos banayein.</p>' : 'Abhi data nahi.';
+  BC.$$('#searchTerms [data-q]').forEach(c => c.onclick = () => { BC.store.set('kwPrefill', c.dataset.q); BC.goTab('research'); });
+  const ts = await BC.ytAnalytics(Object.assign({}, base, {metrics:'views,estimatedMinutesWatched', dimensions:'insightTrafficSourceType', sort:'-views'})).catch(() => ({rows:[]}));
+  const tot = (ts.rows||[]).reduce((a,r)=>a+r[1],0) || 1;
+  const tel = BC.$('#trafficSrc'); if(tel) tel.innerHTML = (ts.rows||[]).map(r => `<div class="bar" style="margin:4px 0"><span style="width:42%">${BC.esc(BC.trafficName(r[0]))}</span><div class="b" style="width:${Math.max(2, r[1]/tot*45)}%"></div><span class="mono">${Math.round(r[1]/tot*100)}% · ${BC.fmt(r[1])}</span></div>`).join('') || 'Data nahi.';
+  const d90 = await BC.ytAnalytics({startDate: BC.isoDate(new Date(Date.now()-91*864e5)), endDate: base.endDate, metrics:'views', dimensions:'day', sort:'day'}).catch(() => ({rows:[]}));
+  const names = ['Itwar','Peer','Mangal','Budh','Jumeraat','Jumma','Hafta']; const sum = [0,0,0,0,0,0,0], cnt = [0,0,0,0,0,0,0];
+  (d90.rows||[]).forEach(r => { const d = new Date(r[0]+'T12:00:00Z').getUTCDay(); sum[d] += +r[1]; cnt[d]++; });
+  const avg = sum.map((s,i) => cnt[i] ? s/cnt[i] : 0); const mx = Math.max(1, ...avg); const best = avg.indexOf(Math.max(...avg));
+  const bel = BC.$('#bestDays'); if(bel) bel.innerHTML = avg.map((a,i) => `<div class="bar" style="margin:4px 0"><span style="width:20%">${names[i]}${i===best?' ⭐':''}</span><div class="b" style="width:${Math.max(2, a/mx*65)}%"></div><span class="mono">${Math.round(a)}/din</span></div>`).join('') + `<p class="muted" style="margin-top:6px">Nayi video ${names[best]} se ek din pehle ya usi din subah upload karna behtar rahega.</p>`;
 }
 
 BC.on('tab', t => { if(t==='dashboard') render(false); });
