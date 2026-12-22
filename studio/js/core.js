@@ -44,6 +44,14 @@ BC.confirm = (html, okText='Haan, karo') => new Promise(res => {
   b.querySelector('[data-x]').onclick = () => { BC.closeModal(); res(false); };
   b.querySelector('[data-ok]').onclick = () => { BC.closeModal(); res(true); };
 });
+/* in-page yes/no box on top of any modal (no native dialogs: they freeze browser automation) */
+BC.ask = (msg, okText='Haan') => new Promise(res => {
+  const o = document.createElement('div'); o.className = 'askbox';
+  o.innerHTML = `<div class="askcard"><p>${BC.esc(msg)}</p><div class="row" style="justify-content:flex-end"><button class="btn btn-ghost" data-n>Nahi</button><button class="btn" data-y>${BC.esc(okText)}</button></div></div>`;
+  document.body.appendChild(o);
+  o.querySelector('[data-n]').onclick = () => { o.remove(); res(false); };
+  o.querySelector('[data-y]').onclick = () => { o.remove(); res(true); };
+});
 BC.scoreClass = s => s>=75 ? 'hi' : s>=50 ? 'mid' : 'lo';
 
 /* ---------- quota (resets midnight Pacific) ---------- */

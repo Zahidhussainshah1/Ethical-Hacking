@@ -111,3 +111,6 @@ code{background:var(--panel2);padding:2px 6px;border-radius:6px;font-family:"Jet
 .subtabs button.active{color:var(--green);border-color:var(--green)}
 .bar{display:flex;align-items:center;gap:8px;font-size:.82rem}
 .bar .b{height:8px;background:var(--green);border-radius:4px}
+
+.askbox{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:80;display:flex;align-items:center;justify-content:center;padding:16px}
+.askcard{background:var(--panel2);border:1px solid var(--green);border-radius:14px;padding:16px;max-width:420px;width:100%}

@@ -151,7 +151,7 @@ BC.openEditor = async id => {
   b.querySelector('#edThumbFile').onchange = async e => {
     const f = e.target.files[0]; if(!f) return;
     if(f.size > 2*1024*1024) return BC.toast('Thumbnail 2MB se chhota hona chahiye','err');
-    if(!window.confirm('Is video par naya thumbnail lagayein? (50 units)')){ e.target.value = ''; return; }
+    if(!await BC.ask('Is video par naya thumbnail lagayein? (50 units)')){ e.target.value = ''; return; }
     try{ await BC.setThumbnail(v.id, f); BC.toast('Thumbnail lag gaya ✔'); const img = b.querySelector('#edThumbImg'); if(img) img.src = URL.createObjectURL(f); }catch(err){ BC.toast(err.message,'err'); }
     e.target.value = '';
   };
@@ -191,7 +191,7 @@ BC.openEditor = async id => {
   b.querySelector('#edPrivSave').onclick = async () => {
     const p = b.querySelector('#edPriv').value, s = b.querySelector('#edSched').value.trim();
     let when = null; if(s){ when = new Date(s.replace(' ','T')); if(isNaN(when) || when < Date.now()+60e3) return BC.toast('Schedule ka waqt future mein hona chahiye (YYYY-MM-DD HH:MM)','err'); }
-    if(!window.confirm(when ? `Video private ho kar ${when.toLocaleString()} par publish hogi. Theek?` : `Visibility "${p}" kar dein?`)) return;
+    if(!await BC.ask(when ? `Video private ho kar ${when.toLocaleString()} par publish hogi. Theek?` : `Visibility "${p}" kar dein?`)) return;
     try{ await BC.saveStatus(v.id, p, when); BC.toast('Save ho gaya ✔'); }catch(err){ BC.toast(err.message,'err'); }
   };
   BC.myPlaylists().then(pl => { const sel = b.querySelector('#edPl'); if(sel) sel.innerHTML = '<option value="">— playlist chunein —</option>' + pl.map(p=>`<option value="${BC.esc(p.id)}">${BC.esc(p.title)} (${p.count})</option>`).join(''); }).catch(()=>{});

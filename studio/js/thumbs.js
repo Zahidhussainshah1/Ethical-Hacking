@@ -222,7 +222,7 @@ async function setOnYoutube(){
   const drawL = q => { b.querySelector('#tsList').innerHTML = vids.filter(v => !q || v.title.toLowerCase().includes(q)).slice(0,60).map(v => `<div class="vrow" data-id="${BC.esc(v.id)}"><img src="${BC.esc(v.thumb)}" alt=""><div class="meta"><div class="t">${BC.esc(v.title)}</div><div class="s">${BC.fmt(v.views)} views</div></div></div>`).join('');
     b.querySelectorAll('#tsList .vrow').forEach(r => r.onclick = async () => {
       const v = vids.find(x=>x.id===r.dataset.id);
-      if(!window.confirm(`"${v.title.slice(0,60)}" par ye thumbnail lagayein? (50 units)`)) return;
+      if(!await BC.ask(`"${v.title.slice(0,60)}" par ye thumbnail lagayein? (50 units)`)) return;
       try{ const blob = await exportBlob(); await BC.setThumbnail(v.id, blob); BC.closeModal(); BC.toast('Thumbnail YouTube par lag gaya ✔'); }catch(e){ BC.toast(e.message,'err'); }
     }); };
   b.querySelector('#tsQ').oninput = e => drawL(e.target.value.toLowerCase()); drawL('');
