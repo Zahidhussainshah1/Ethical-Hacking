@@ -124,6 +124,16 @@ function competitors(){
   BC.$('#rsBody').innerHTML = `<div class="card"><h3>Competitors track karein</h3>
     <p class="small muted">@handle, channel link ya UC… ID daalein. Har scan pichli 50 videos dekhta hai (2-3 units).</p>
     <div class="row"><input type="text" id="cpIn" class="grow" placeholder="@NetworkChuck ya https://youtube.com/@channel"><button class="btn" id="cpAdd">Add</button></div></div>
+    <div class="card"><h3>🌱 Naye rising channels dhundo</h3>
+    <p class="small muted">Sirf wo channels jo is date ke baad bane aur jin ke subscribers minimum se zyada hain. Har keyword = 2 searches (200 units).</p>
+    <label class="small muted">Keywords (comma se alag)</label>
+    <input type="text" id="nfKw" value="${BC.esc(BC.store.get('nfKw','ethical hacking, cyber security, bug bounty, kali linux, hacking tutorial, termux hacking, cyber security urdu'))}">
+    <div class="row" style="margin-top:8px;gap:10px">
+      <div class="grow"><label class="small muted">Channel bana ho is ke baad</label><input type="text" id="nfAfter" value="${BC.esc(BC.store.get('nfAfter','2025-10-01'))}" placeholder="YYYY-MM-DD"></div>
+      <div class="grow"><label class="small muted">Minimum subscribers</label><input type="number" id="nfMin" value="${BC.store.get('nfMin',20000)}"></div>
+    </div>
+    <div class="row" style="margin-top:10px"><button class="btn" id="nfGo">Dhundo</button><span class="small muted" id="nfStat"></span></div>
+    <div id="nfOut"></div></div>
     <div class="card"><div class="row between"><h3 style="margin:0">${list.length} competitors</h3>${list.length?'<button class="btn btn-sm" id="cpScanAll">Sab scan karo</button>':''}</div>
     <div class="tablewrap" style="margin-top:8px"><table><thead><tr><th>Channel</th><th>Subs</th><th>Bana</th><th>Videos</th><th>Median views</th><th>Last scan</th><th></th></tr></thead><tbody>
     ${list.map(c => `<tr><td><a target="_blank" rel="noopener" href="https://youtube.com/channel/${BC.esc(c.id)}">${BC.esc(c.title)}</a></td><td>${BC.fmt(c.subs)}</td><td class="small">${c.created?c.created.slice(0,7):'-'}</td><td>${BC.fmt(c.videos)}</td><td>${c.median!=null?BC.fmt(c.median):'-'}</td><td class="small">${c.scanAt?BC.ago(new Date(c.scanAt).toISOString()):'-'}</td><td><button class="btn btn-sm btn-ghost" data-scan="${BC.esc(c.id)}">Scan</button> <button class="btn btn-sm btn-ghost" data-rm="${BC.esc(c.id)}">✕</button></td></tr>`).join('') || '<tr><td colspan="7" class="muted">Abhi koi competitor nahi</td></tr>'}
