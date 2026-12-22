@@ -222,7 +222,14 @@ function bulkDialog(){
     <option value="addtags">Tags add karo</option>
     <option value="rmtag">Tag hatao</option>
     <option value="titlesuffix">Title ke aakhir mein text add karo</option>
+    <option value="package">Poora SEO package (title template + description shuru + tags + footer)</option>
   </select>
+  <div id="bkP" class="hidden">
+    <label>Title template ({ep} = purane title ka episode number, maslan 02.3)</label><input type="text" id="bkPT" placeholder="Linux for Beginners in Urdu | Linux Fundamentals Ep {ep}">
+    <label>Description ke shuru mein (purani description neeche rahegi)</label><textarea id="bkPD" style="min-height:120px"></textarea>
+    <label>Naye tags (purane tags ki jagah, comma se alag)</label><textarea id="bkPG" style="min-height:70px"></textarea>
+    <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="bkPF" checked style="width:auto"> BitCops footer add karo (agar nahi hai)</label>
+  </div>
   <div id="bkA"><label id="bkAL">Text</label><textarea id="bkText" style="min-height:90px"></textarea></div>
   <div id="bkB" class="hidden"><label>Replace with</label><textarea id="bkWith" style="min-height:60px"></textarea></div>
   <p class="small muted" id="bkInfo"></p>
@@ -231,7 +238,8 @@ function bulkDialog(){
   const op = b.querySelector('#bkOp');
   const sync = () => {
     const o = op.value; b.querySelector('#bkB').classList.toggle('hidden', o!=='replace');
-    b.querySelector('#bkAL').textContent = {append:'Add karne wala text', replace:'Find (exact text)', addtags:'Tags (comma se alag)', rmtag:'Tag (exact)', titlesuffix:'Title ke aakhir mein (maslan " | Urdu/Hindi")'}[o];
+    b.querySelector('#bkA').classList.toggle('hidden', o==='package'); b.querySelector('#bkP').classList.toggle('hidden', o!=='package');
+    b.querySelector('#bkAL').textContent = ({append:'Add karne wala text', replace:'Find (exact text)', addtags:'Tags (comma se alag)', rmtag:'Tag (exact)', titlesuffix:'Title ke aakhir mein (maslan " | Urdu/Hindi")', package:''})[o];
     b.querySelector('#bkInfo').textContent = `Har video = 50 units. ${ids.length} videos = ${ids.length*50} units (rozana free limit 10,000). Original khud backup hoga.`;
   };
   op.onchange = sync; sync();
@@ -244,11 +252,20 @@ function bulkDialog(){
       if(o==='addtags'){ const add = txt.split(',').map(s=>s.trim()).filter(Boolean); add.forEach(a => { if(!g.map(x=>x.toLowerCase()).includes(a.toLowerCase())) g.push(a); }); while(g.join(',').length > 500) g.pop(); }
       if(o==='rmtag') g = g.filter(x => x.toLowerCase() !== txt.trim().toLowerCase());
       if(o==='titlesuffix' && txt && !t.endsWith(txt)) t = (t + txt).slice(0,100);
+      if(o==='package'){
+        const tpl = b.querySelector('#bkPT').value.trim(), top = b.querySelector('#bkPD').value.trim(), ng = b.querySelector('#bkPG').value.split(',').map(x=>x.trim()).filter(Boolean);
+        const ep = (v.title.match(/\d+\.\d+|\b\d+\b/) || [''])[0];
+        if(tpl) t = tpl.replace(/\{ep\}/g, ep).slice(0,100);
+        if(top && !d.startsWith(top.slice(0,40))) d = top + '\n\n━━━━━━━━━━\n' + d;
+        if(ng.length){ g = []; ng.forEach(a => { if(g.join(',').length + a.length + 1 <= 500) g.push(a); }); }
+        if(b.querySelector('#bkPF').checked && !/0318-7066354/.test(d)) d = d.trimEnd() + '\n\n' + BC.store.get('footer', BC.DEFAULT_FOOTER);
+        d = d.slice(0, 5000);
+      }
       const changed = t!==v.title || d!==v.description || g.join('|')!==v.tags.join('|');
       return {v, t, d, g, changed};
     });
   };
-  b.querySelector('#bkPreview').onclick = () => { const p = plan(); b.querySelector('#bkLog').innerHTML = p.map(x => `${x.changed?'<span class="green">✔ change</span>':'<span class="muted">– same</span>'} ${BC.esc(x.v.title.slice(0,60))}`).join('<br>'); };
+  b.querySelector('#bkPreview').onclick = () => { const p = plan(); b.querySelector('#bkLog').innerHTML = p.map(x => { const sc = BC.seoCheck(Object.assign({}, x.v, {title:x.t, description:x.d, tags:x.g})).score; return `${x.changed?'<span class="green">✔</span>':'<span class="muted">–</span>'} <span class="score ${BC.scoreClass(sc)}">${sc}</span> ${BC.esc(x.t.slice(0,80))}`; }).join('<br>'); };
   b.querySelector('#bkRun').onclick = async () => {
     const p = plan().filter(x=>x.changed);
     if(!p.length) return BC.toast('Kuch change nahi ho raha','err');
@@ -258,6 +275,7 @@ function bulkDialog(){
     let ok = 0;
     for(let i=0;i<p.length;i++){
       const x = p[i];
+      if(op.value === 'package'){ const sc = BC.seoCheck(Object.assign({}, x.v, {title:x.t, description:x.d, tags:x.g})).score; if(sc < 80){ log.innerHTML += `<span class="amber">⏭ score ${sc} (80 se kam), save nahi kiya</span> ${BC.esc(x.v.title.slice(0,50))}<br>`; b.querySelector('#bkBar').style.width = ((i+1)/p.length*100)+'%'; continue; } }
       try{ await BC.saveMetadata(x.v.id, {title:x.t, description:x.d, tags:x.g}); ok++; log.innerHTML += `<span class="green">✔</span> ${BC.esc(x.v.title.slice(0,60))}<br>`; }
       catch(e){ log.innerHTML += `<span class="red">✖ ${BC.esc(e.message)}</span> ${BC.esc(x.v.title.slice(0,50))}<br>`; if(e.reason==='quotaExceeded') break; }
       b.querySelector('#bkBar').style.width = ((i+1)/p.length*100)+'%';
