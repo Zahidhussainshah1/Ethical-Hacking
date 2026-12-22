@@ -4,8 +4,13 @@ const STOP = new Set('a an the and or of to in on for with is are how what why k
 const words = s => (s||'').toLowerCase().replace(/[^a-z0-9\u0600-\u06ff\u0900-\u097f ]+/g,' ').split(/\s+/).filter(w => w.length>2 && !STOP.has(w));
 
 BC.mainKeyword = v => {
-  // first tag is usually the target keyword; fall back to first 3 meaningful title words
-  if(v.tags && v.tags[0]) return v.tags[0].toLowerCase();
+  // YouTube returns tags alphabetically, so tag order means nothing. The target keyword is the
+  // longest tag whose words all appear in the title; fall back to the first meaningful title words.
+  const tl = (v.title||'').toLowerCase();
+  const fits = (v.tags||[]).map(t => t.toLowerCase().trim()).filter(t => {
+    const w = t.split(/\s+/).filter(Boolean); return w.length >= 2 && w.every(x => tl.includes(x));
+  }).sort((a,b) => b.split(/\s+/).length - a.split(/\s+/).length || b.length - a.length);
+  if(fits.length) return fits[0];
   return words(v.title).slice(0,3).join(' ');
 };
 
