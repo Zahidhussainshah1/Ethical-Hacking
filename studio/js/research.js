@@ -150,7 +150,7 @@ function competitors(){
   BC.$('#nfGo').onclick = findNew; renderFound();
   BC.$$('[data-rm]').forEach(b => b.onclick = () => { BC.store.set('competitors', comps().filter(c=>c.id!==b.dataset.rm)); const sc = BC.store.get('scans',{}); delete sc[b.dataset.rm]; BC.store.set('scans', sc); competitors(); });
   BC.$$('[data-scan]').forEach(b => b.onclick = async () => { b.disabled = true; b.textContent='…'; try{ await scan(b.dataset.scan); competitors(); }catch(e){ BC.toast(e.message,'err'); b.disabled=false; b.textContent='Scan'; } });
-  const all = BC.$('#cpScanAll'); if(all) all.onclick = async () => { all.disabled = true; for(const c of comps()){ all.textContent = 'Scanning '+c.title+'…'; try{ await scan(c.id); }catch(e){ BC.toast(c.title+': '+e.message,'err'); } } competitors(); BC.toast('Scan mukammal. Outliers tab dekhein.'); };
+  const all = BC.$('#cpScanAll'); if(all) all.onclick = async () => { if(BC._scanning) return BC.toast('Scan pehle se chal raha hai'); BC._scanning = true; all.disabled = true; for(const c of comps()){ all.textContent = 'Scanning '+c.title+'…'; try{ await scan(c.id); }catch(e){ BC.toast(c.title+': '+e.message,'err'); } } BC._scanning = false; competitors(); BC.toast('Scan mukammal. Outliers tab dekhein.'); };
 }
 
 const NICHE = /ethical hack|hacking|hacker|\bhack\b|cyber|infosec|bug ?bount|kali linux|pentest|penetration test|osint|termux|\bctf\b|malware|exploit|red ?team|blue ?team|\bsoc\b|phishing|white ?hat/i;
@@ -212,7 +212,7 @@ async function scan(id){
   const scans = BC.store.get('scans', {});
   scans[id] = {at:Date.now(), median:med, vids:vids.map(v=>({id:v.id, title:v.title, views:v.views, publishedAt:v.publishedAt, duration:v.duration, thumb:v.thumb, tags:(v.tags||[]).slice(0,15)}))};
   BC.store.set('scans', scans);
-  c.median = med; c.scanAt = Date.now(); BC.store.set('competitors', l);
+  const fresh = comps(); const fc = fresh.find(x=>x.id===id); if(fc){ fc.median = med; fc.scanAt = Date.now(); BC.store.set('competitors', fresh); }
 }
 
 /* ---------- Outliers ---------- */
