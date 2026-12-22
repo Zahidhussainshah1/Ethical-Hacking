@@ -141,7 +141,7 @@ async function draw(){
   await drawVisual(c, cfg.visual, box, A);
   // logo
   if(cfg.logo !== 'none'){
-    try{ const lg = await loadImg('assets/'+cfg.logo+'.svg'); const s = none ? 150 : 130; const lx = none ? 1100 : left ? 470 : 690, ly = none ? 40 : 60;
+    try{ const lg = await loadImg('assets/'+cfg.logo+'.svg'); const big = cfg.logo==='metasploit' ? 1.45 : 1; const s = Math.round((none ? 150 : 130)*big); const lx = none ? 1280-s-40 : left ? 470 : 690, ly = none ? 40 : (big>1 ? 36 : 60);
       c.save(); c.shadowColor = 'rgba(0,0,0,.6)'; c.shadowBlur = 16; const r = lg.width/lg.height || 1; c.drawImage(lg, lx, ly, s*Math.min(1,r), s/Math.max(1,r)); c.restore(); }catch(e){}
   }
 }
