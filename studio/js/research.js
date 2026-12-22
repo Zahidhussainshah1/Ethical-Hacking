@@ -153,7 +153,7 @@ function competitors(){
   const all = BC.$('#cpScanAll'); if(all) all.onclick = async () => { all.disabled = true; for(const c of comps()){ all.textContent = 'Scanning '+c.title+'…'; try{ await scan(c.id); }catch(e){ BC.toast(c.title+': '+e.message,'err'); } } competitors(); BC.toast('Scan mukammal. Outliers tab dekhein.'); };
 }
 
-const NICHE = /hack|cyber|secur|bug ?bount|kali|linux|pentest|penetration|infosec|osint|termux|ctf|malware|exploit|red ?team|blue ?team|soc |phishing|network/i;
+const NICHE = /ethical hack|hacking|hacker|\bhack\b|cyber|infosec|bug ?bount|kali linux|pentest|penetration test|osint|termux|\bctf\b|malware|exploit|red ?team|blue ?team|\bsoc\b|phishing|white ?hat/i;
 async function findNew(){
   const kws = BC.$('#nfKw').value.split(',').map(x=>x.trim()).filter(Boolean);
   const after = BC.$('#nfAfter').value.trim(); const min = +BC.$('#nfMin').value || 0;
@@ -179,12 +179,14 @@ async function findNew(){
         const subs = +(c.statistics.subscriberCount||0);
         const text = c.snippet.title+' '+(c.snippet.description||'');
         if(c.snippet.publishedAt >= pa && subs >= min && !c.statistics.hiddenSubscriberCount && NICHE.test(text))
-          found.push({id:c.id, title:c.snippet.title, subs, videos:+c.statistics.videoCount, views:+c.statistics.viewCount, uploads:c.contentDetails.relatedPlaylists.uploads, created:c.snippet.publishedAt, country:c.snippet.country||'', handle:c.snippet.customUrl||'', desc:(c.snippet.description||'').slice(0,120)});
+          found.push({id:c.id, title:c.snippet.title, subs, videos:+c.statistics.videoCount, views:+c.statistics.viewCount, uploads:c.contentDetails.relatedPlaylists.uploads, created:c.snippet.publishedAt, country:c.snippet.country||'', handle:c.snippet.customUrl||'', desc:(c.snippet.description||'').slice(0,300)});
       });
     }
-    found.sort((x,y)=>y.subs-x.subs);
-    BC.store.set('nfFound', found);
-    st.textContent = ` ${found.length} channels mile (${ids.size} mein se)`;
+    const prev = BC.store.get('nfFound', []).filter(c => c.created >= pa && c.subs >= min && NICHE.test(c.title+' '+c.desc) && !found.find(f=>f.id===c.id));
+    const merged = found.concat(prev);
+    merged.sort((x,y)=>y.subs-x.subs);
+    BC.store.set('nfFound', merged);
+    st.textContent = ` Is search mein ${found.length} mile (${ids.size} check hue). Kul list: ${merged.length}`;
     renderFound();
   }catch(e){ BC.toast(e.message,'err'); st.textContent=''; }
   btn.disabled = false;
